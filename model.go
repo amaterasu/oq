@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/pb33f/libopenapi/datamodel/high/base"
@@ -554,6 +555,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.scrollOffset = 0
 			} else if m.showCurl {
 				m.showCurl = false
+			}
+
+		case "y":
+			if m.showCurl {
+				// Copy curl command to clipboard
+				if err := clipboard.WriteAll(m.curlCommand); err == nil {
+					// Successfully copied, close the modal
+					m.showCurl = false
+				}
 			}
 
 		case "r":

@@ -458,7 +458,7 @@ func (m Model) renderCurlModal() string {
 		Italic(true)
 
 	title := titleStyle.Render("Generated curl Command")
-	instruction := instructionStyle.Render("Press Esc to close")
+	instruction := instructionStyle.Render("Press y to copy • Press Esc to close")
 	curlContent := curlStyle.Render(m.curlCommand)
 
 	modal := modalStyle.Render(title + "\n\n" + curlContent + "\n\n" + instruction)
