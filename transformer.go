@@ -27,6 +27,7 @@ func NewTransformerRegistry() *TransformerRegistry {
 		transformers: []Transformer{
 			&CurlTransformer{},
 			&HTTPieTransformer{},
+			&VSCodeRestClientTransformer{},
 		},
 		current: 0,
 	}
@@ -204,4 +205,82 @@ func (t *HTTPieTransformer) Transform(ep endpoint, doc *v3.Document) string {
 	}
 
 	return httpie.String()
+}
+
+// VSCodeRestClientTransformer generates VS Code REST Client format
+type VSCodeRestClientTransformer struct{}
+
+func (t *VSCodeRestClientTransformer) Name() string {
+	return "VS Code REST Client"
+}
+
+func (t *VSCodeRestClientTransformer) Transform(ep endpoint, doc *v3.Document) string {
+	var rest strings.Builder
+
+	// Add comment with operation description if available
+	if ep.op.Summary != "" {
+		rest.WriteString("### " + ep.op.Summary + "\n")
+	} else if ep.op.OperationId != "" {
+		rest.WriteString("### " + ep.op.OperationId + "\n")
+	} else {
+		rest.WriteString("### " + ep.method + " " + ep.path + "\n")
+	}
+
+	// Add URL - use first server if available, otherwise placeholder
+	baseURL := "https://api.example.com"
+	if len(doc.Servers) > 0 {
+		baseURL = doc.Servers[0].URL
+	}
+
+	// Request line: METHOD URL
+	rest.WriteString(ep.method + " " + baseURL + ep.path + "\n")
+
+	// Add security headers if defined
+	if len(ep.op.Security) > 0 {
+		// Check for common auth types
+		for _, secReq := range ep.op.Security {
+			for pair := secReq.Requirements.First(); pair != nil; pair = pair.Next() {
+				secName := pair.Key()
+				if doc.Components != nil && doc.Components.SecuritySchemes != nil {
+					if scheme := doc.Components.SecuritySchemes.GetOrZero(secName); scheme != nil {
+						switch scheme.Type {
+						case "http":
+							if scheme.Scheme == "bearer" {
+								rest.WriteString("Authorization: Bearer YOUR_TOKEN\n")
+							} else if scheme.Scheme == "basic" {
+								rest.WriteString("Authorization: Basic YOUR_CREDENTIALS\n")
+							}
+						case "apiKey":
+							if scheme.In == "header" {
+								rest.WriteString(scheme.Name + ": YOUR_API_KEY\n")
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Add Content-Type if there's a request body
+	if ep.op.RequestBody != nil && ep.op.RequestBody.Content != nil {
+		if ep.op.RequestBody.Content.GetOrZero("application/json") != nil {
+			rest.WriteString("Content-Type: application/json\n")
+		}
+	}
+
+	// Add request body if present
+	if ep.op.RequestBody != nil && ep.op.RequestBody.Content != nil {
+		if jsonContent := ep.op.RequestBody.Content.GetOrZero("application/json"); jsonContent != nil {
+			rest.WriteString("\n")
+			var bodyJSON string
+			if jsonContent.Schema != nil && jsonContent.Schema.Schema() != nil {
+				bodyJSON = generateExampleJSON(jsonContent.Schema.Schema(), doc, 0)
+			} else {
+				bodyJSON = "{}"
+			}
+			rest.WriteString(bodyJSON)
+		}
+	}
+
+	return rest.String()
 }

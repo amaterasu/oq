@@ -395,7 +395,7 @@ func (m Model) renderHelpModal() string {
 		{"Tab/L", "Cycle forward through views"},
 		{"Shift+Tab/H", "Cycle backward through views"},
 		{"/", "Search"},
-		{"r", "Generate command (curl/HTTPie)"},
+		{"r", "Generate command (curl/HTTPie/REST)"},
 		{"t", "Cycle transformer (in modal)"},
 		{"y", "Copy to clipboard (in modal)"},
 		{"Enter/Space", "Toggle details"},

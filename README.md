@@ -21,6 +21,7 @@ Press `?` to see the help screen with all available keyboard shortcuts.
 Press `r` on any endpoint to generate commands in different formats:
 - **curl** - Standard curl commands
 - **HTTPie** - HTTPie commands (more human-friendly)
+- **VS Code REST Client** - Format for the REST Client VS Code extension
 
 Press `t` to cycle between transformers, `y` to copy to clipboard, and `Esc` to close.
 
