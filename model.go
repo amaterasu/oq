@@ -86,8 +86,9 @@ type Model struct {
 	filteredEndpoints  []endpoint
 	filteredComponents []component
 	filteredWebhooks   []webhook
-	showCurl           bool
-	curlCommand        string
+	showTransform      bool
+	transformOutput    string
+	transformers       *TransformerRegistry
 }
 
 func (m *Model) getItemHeight(index int) int {
@@ -343,74 +344,6 @@ func generateExampleJSON(schema *base.Schema, doc *v3.Document, depth int) strin
 	return "{}"
 }
 
-func generateCurl(ep endpoint, doc *v3.Document) string {
-	var curl strings.Builder
-
-	// Start with curl command
-	curl.WriteString("curl -X " + ep.method)
-
-	// Add URL - use first server if available, otherwise placeholder
-	baseURL := "https://api.example.com"
-	if len(doc.Servers) > 0 {
-		baseURL = doc.Servers[0].URL
-	}
-	curl.WriteString(" '" + baseURL + ep.path + "'")
-
-	// Add common headers
-	headers := make(map[string]string)
-
-	// Check if endpoint has request body (POST, PUT, PATCH typically)
-	if ep.op.RequestBody != nil {
-		headers["Content-Type"] = "application/json"
-	}
-
-	// Add security headers if defined
-	if len(ep.op.Security) > 0 {
-		// Check for common auth types
-		for _, secReq := range ep.op.Security {
-			for pair := secReq.Requirements.First(); pair != nil; pair = pair.Next() {
-				secName := pair.Key()
-				if doc.Components != nil && doc.Components.SecuritySchemes != nil {
-					if scheme := doc.Components.SecuritySchemes.GetOrZero(secName); scheme != nil {
-						switch scheme.Type {
-						case "http":
-							if scheme.Scheme == "bearer" {
-								headers["Authorization"] = "Bearer YOUR_TOKEN"
-							} else if scheme.Scheme == "basic" {
-								headers["Authorization"] = "Basic YOUR_CREDENTIALS"
-							}
-						case "apiKey":
-							if scheme.In == "header" {
-								headers[scheme.Name] = "YOUR_API_KEY"
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-
-	// Add headers to curl
-	for key, value := range headers {
-		curl.WriteString(" \\\n  -H '" + key + ": " + value + "'")
-	}
-
-	// Add request body example if present
-	if ep.op.RequestBody != nil && ep.op.RequestBody.Content != nil {
-		if jsonContent := ep.op.RequestBody.Content.GetOrZero("application/json"); jsonContent != nil {
-			var bodyJSON string
-			if jsonContent.Schema != nil && jsonContent.Schema.Schema() != nil {
-				bodyJSON = generateExampleJSON(jsonContent.Schema.Schema(), doc, 0)
-			} else {
-				bodyJSON = "{}"
-			}
-			curl.WriteString(" \\\n  -d '" + bodyJSON + "'")
-		}
-	}
-
-	return curl.String()
-}
-
 func NewModel(doc *v3.Document) Model {
 	endpoints := extractEndpoints(doc)
 	components := extractComponents(doc)
@@ -422,19 +355,20 @@ func NewModel(doc *v3.Document) Model {
 	ti.Width = 50
 
 	return Model{
-		doc:          doc,
-		endpoints:    endpoints,
-		components:   components,
-		webhooks:     webhooks,
-		cursor:       0,
-		mode:         viewEndpoints,
-		width:        80,
-		height:       24,
-		showHelp:     false,
-		scrollOffset: 0,
-		searchMode:   false,
-		searchInput:  ti,
-		showCurl:     false,
+		doc:           doc,
+		endpoints:     endpoints,
+		components:    components,
+		webhooks:      webhooks,
+		cursor:        0,
+		mode:          viewEndpoints,
+		width:         80,
+		height:        24,
+		showHelp:      false,
+		scrollOffset:  0,
+		searchMode:    false,
+		searchInput:   ti,
+		showTransform: false,
+		transformers:  NewTransformerRegistry(),
 	}
 }
 
@@ -553,16 +487,39 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.filterItems()
 				m.cursor = 0
 				m.scrollOffset = 0
-			} else if m.showCurl {
-				m.showCurl = false
+			} else if m.showTransform {
+				m.showTransform = false
 			}
 
 		case "y":
-			if m.showCurl {
-				// Copy curl command to clipboard
-				if err := clipboard.WriteAll(m.curlCommand); err == nil {
+			if m.showTransform {
+				// Copy transform output to clipboard
+				if err := clipboard.WriteAll(m.transformOutput); err == nil {
 					// Successfully copied, close the modal
-					m.showCurl = false
+					m.showTransform = false
+				}
+			}
+
+		case "t":
+			// Cycle to next transformer when modal is open
+			if m.showTransform {
+				m.transformers.Next()
+				// Regenerate output with new transformer
+				if m.mode == viewEndpoints {
+					eps := m.getActiveEndpoints()
+					if m.cursor < len(eps) {
+						m.transformOutput = m.transformers.Current().Transform(eps[m.cursor], m.doc)
+					}
+				} else if m.mode == viewWebhooks {
+					hooks := m.getActiveWebhooks()
+					if m.cursor < len(hooks) {
+						tempEp := endpoint{
+							path:   hooks[m.cursor].name,
+							method: hooks[m.cursor].method,
+							op:     hooks[m.cursor].op,
+						}
+						m.transformOutput = m.transformers.Current().Transform(tempEp, m.doc)
+					}
 				}
 			}
 
@@ -571,8 +528,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.mode == viewEndpoints {
 					eps := m.getActiveEndpoints()
 					if m.cursor < len(eps) {
-						m.curlCommand = generateCurl(eps[m.cursor], m.doc)
-						m.showCurl = true
+						m.transformOutput = m.transformers.Current().Transform(eps[m.cursor], m.doc)
+						m.showTransform = true
 					}
 				} else if m.mode == viewWebhooks {
 					hooks := m.getActiveWebhooks()
@@ -583,8 +540,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							method: hooks[m.cursor].method,
 							op:     hooks[m.cursor].op,
 						}
-						m.curlCommand = generateCurl(tempEp, m.doc)
-						m.showCurl = true
+						m.transformOutput = m.transformers.Current().Transform(tempEp, m.doc)
+						m.showTransform = true
 					}
 				}
 			}
@@ -799,8 +756,8 @@ func (m Model) View() string {
 		return m.renderHelpModal()
 	}
 
-	if m.showCurl {
-		return m.renderCurlModal()
+	if m.showTransform {
+		return m.renderTransformModal()
 	}
 
 	return baseView

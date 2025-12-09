@@ -16,6 +16,14 @@ curl https://api.example.com/openapi.json | oq
 
 Press `?` to see the help screen with all available keyboard shortcuts.
 
+### Command Generation
+
+Press `r` on any endpoint to generate commands in different formats:
+- **curl** - Standard curl commands
+- **HTTPie** - HTTPie commands (more human-friendly)
+
+Press `t` to cycle between transformers, `y` to copy to clipboard, and `Esc` to close.
+
 ## OpenAPI Support
 
 `oq` supports all 3.* OpenAPI specification versions:
@@ -77,3 +85,8 @@ When contributing:
 2. Test all supported OpenAPI versions (3.0, 3.1, 3.2)
 3. If the UI changes, make sure to run `vhs preview.tape` to generate a new preview GIF
 4. Try to extend test coverage by introducing new example OpenAPI specs in the `examples` folder
+
+### Adding New Transformers
+
+Want to add support for another HTTP client? The transformer architecture makes it easy!
+See [TRANSFORMER_ARCHITECTURE.md](TRANSFORMER_ARCHITECTURE.md) for a complete guide on adding new command transformers.

@@ -395,7 +395,9 @@ func (m Model) renderHelpModal() string {
 		{"Tab/L", "Cycle forward through views"},
 		{"Shift+Tab/H", "Cycle backward through views"},
 		{"/", "Search"},
-		{"r", "Generate curl command"},
+		{"r", "Generate command (curl/HTTPie)"},
+		{"t", "Cycle transformer (in modal)"},
+		{"y", "Copy to clipboard (in modal)"},
 		{"Enter/Space", "Toggle details"},
 		{"?", "Toggle help"},
 		{"Esc/q", "Close help"},
@@ -437,13 +439,18 @@ func (m Model) renderHelpModal() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modal)
 }
 
-func (m Model) renderCurlModal() string {
+func (m Model) renderTransformModal() string {
 	titleStyle := lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color(colorThemePurple)).
 		Align(lipgloss.Center)
 
-	curlStyle := lipgloss.NewStyle().
+	transformerNameStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(colorYellow)).
+		Bold(true).
+		Align(lipgloss.Center)
+
+	contentStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(colorWhite)).
 		Padding(1, 0)
 
@@ -457,11 +464,12 @@ func (m Model) renderCurlModal() string {
 		Foreground(lipgloss.Color(colorGray)).
 		Italic(true)
 
-	title := titleStyle.Render("Generated curl Command")
-	instruction := instructionStyle.Render("Press y to copy • Press Esc to close")
-	curlContent := curlStyle.Render(m.curlCommand)
+	title := titleStyle.Render("Generated Command")
+	transformerName := transformerNameStyle.Render("[" + m.transformers.Current().Name() + "]")
+	instruction := instructionStyle.Render("Press t to cycle transformer • Press y to copy • Press Esc to close")
+	content := contentStyle.Render(m.transformOutput)
 
-	modal := modalStyle.Render(title + "\n\n" + curlContent + "\n\n" + instruction)
+	modal := modalStyle.Render(title + "\n" + transformerName + "\n\n" + content + "\n\n" + instruction)
 
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modal)
 }
